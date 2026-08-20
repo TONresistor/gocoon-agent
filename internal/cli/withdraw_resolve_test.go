@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/xssnick/tonutils-go/address"
 )
 
 func TestShortAddr(t *testing.T) {
@@ -95,5 +97,19 @@ func TestResolveTONDest_GarbageRejected(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "not a TON address") {
 		t.Errorf("error mismatch: %v", err)
+	}
+}
+
+func TestResolveTONDestRejectsTestnetAddress(t *testing.T) {
+	testnet := address.MustParseAddr(
+		"EQDrjaLahLkMB-hMCmkzOyBuHJ139ZUYmPHu6RRBKnbdLIYI",
+	).Testnet(true).String()
+
+	_, _, err := resolveTONDest(context.Background(), testnet)
+	if err == nil {
+		t.Fatal("expected testnet address error")
+	}
+	if !strings.Contains(err.Error(), "testnet") {
+		t.Fatalf("error = %v, want testnet rejection", err)
 	}
 }

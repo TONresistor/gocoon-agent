@@ -78,7 +78,19 @@ func withdrawAgentWallet(ctx context.Context, dest *address.Address, tonConfig s
 	}
 	wctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	if err := w.Transfer(wctx, dest, coins, "withdraw", true); err != nil {
+	msg, err := agentwallet.BuildTransferMessage(
+		wctx,
+		api.WaitForBlock(mc.SeqNo),
+		mc,
+		w,
+		dest,
+		coins,
+		"withdraw",
+	)
+	if err != nil {
+		return fmt.Errorf("transfer: %w", err)
+	}
+	if _, _, err := w.SendWaitTransaction(wctx, msg); err != nil {
 		return fmt.Errorf("transfer: %w", err)
 	}
 	emit(withdrawEventStatusOK, "Agent wallet withdrawn")

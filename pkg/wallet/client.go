@@ -78,7 +78,23 @@ func (c *Client) Send(ctx context.Context, to *address.Address, amount *big.Int,
 		return nil, fmt.Errorf("wallet: amount: %w", err)
 	}
 
-	if err := c.wallet.Transfer(ctx, to, coins, comment, true); err != nil {
+	mc, err := c.api.CurrentMasterchainInfo(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("wallet: transfer: masterchain: %w", err)
+	}
+	msg, err := BuildTransferMessage(
+		ctx,
+		c.api.WaitForBlock(mc.SeqNo),
+		mc,
+		c.wallet,
+		to,
+		coins,
+		comment,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if _, _, err := c.wallet.SendWaitTransaction(ctx, msg); err != nil {
 		return nil, fmt.Errorf("wallet: transfer: %w", err)
 	}
 

@@ -25,13 +25,26 @@ func resolveTONDest(ctx context.Context, raw string) (*address.Address, string, 
 		if err != nil {
 			return nil, "", fmt.Errorf("resolved %s but couldn't parse address %s: %w", raw, uq, err)
 		}
+		if err := validateMainnetDestination(addr); err != nil {
+			return nil, "", err
+		}
 		return addr, raw + " (" + uq + ")", nil
 	}
 	addr, err := address.ParseAddr(raw)
 	if err != nil {
 		return nil, "", fmt.Errorf("not a TON address or .ton domain: %q", raw)
 	}
+	if err := validateMainnetDestination(addr); err != nil {
+		return nil, "", err
+	}
 	return addr, raw, nil
+}
+
+func validateMainnetDestination(addr *address.Address) error {
+	if addr.IsTestnetOnly() {
+		return fmt.Errorf("testnet address is not valid for a mainnet withdrawal")
+	}
+	return nil
 }
 
 func resolveTONDomain(ctx context.Context, domain string) (string, error) {
