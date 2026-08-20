@@ -1,0 +1,116 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: 1.25.5 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.14.0
+      - name: Shell installer syntax
+        run: sh -n install.sh
+      - name: PowerShell installer syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path ./install.ps1), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | Write-Error; exit 1 }
+      - name: Go format
+        run: test -z "$(gofmt -l cmd internal pkg)"
+      - name: Go vet
+        run: go vet ./...
+      - name: Go tests
+        run: go test -race -count=1 ./...
+      - name: Third-party notice inventory
+        run: node scripts/generate-third-party-notices.mjs --check
+
+  binaries:
+    needs: verify
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-amd64
+            goos: linux
+            goarch: amd64
+          - target: linux-arm64
+            goos: linux
+            goarch: arm64
+          - target: darwin-amd64
+            goos: darwin
+            goarch: amd64
+          - target: darwin-arm64
+            goos: darwin
+            goarch: arm64
+          - target: windows-amd64
+            goos: windows
+            goarch: amd64
+          - target: windows-arm64
+            goos: windows
+            goarch: arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: 1.25.5 }
+      - name: Stage pinned COCOON assets
+        env:
+          GOCOON_TARGETS: ${{ matrix.target }}
+        run: |
+          ./scripts/fetch-gocoon-assets.sh
+      - name: Build and package
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+        run: |
+          version="${GITHUB_REF_NAME}"
+          binary="gocoon-agent"
+          if [ "$GOOS" = windows ]; then binary="gocoon-agent.exe"; fi
+          go build -trimpath -ldflags="-s -w -X main.version=${version}" -o "$binary" ./cmd/gocoon-agent
+          package="gocoon-agent-${version}-${{ matrix.target }}"
+          mkdir "$package"
+          cp "$binary" LICENSE NOTICE THIRD_PARTY_NOTICES.md README.md "$package/"
+          if [ "$GOOS" = windows ]; then
+            zip -X -r "${package}.zip" "$package"
+          else
+            tar --sort=name --mtime='UTC 1970-01-01' --owner=0 --group=0 --numeric-owner -czf "${package}.tar.gz" "$package"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gocoon-agent-${{ matrix.target }}
+          path: gocoon-agent-*.tar.gz
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gocoon-agent-${{ matrix.target }}-zip
+          path: gocoon-agent-*.zip
+          if-no-files-found: ignore
+
+  publish:
+    needs: binaries
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Checksums
+        working-directory: release
+        run: sha256sum gocoon-agent-* > SHA256SUMS.txt
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" release/* --verify-tag --generate-notes --title "$GITHUB_REF_NAME"

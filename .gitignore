@@ -1,0 +1,12 @@
+/dist/
+/gocoon-agent
+/internal/runner/assets/gocoon-*
+/internal/runner/assets/gocoon
+/internal/runner/assets/gocoon-runner-*
+/internal/runner/assets/gocoon-runner
+*.db
+*.db-journal
+.env
+.envrc
+/.obsidian/
+/.cache/
