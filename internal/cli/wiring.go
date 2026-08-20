@@ -109,6 +109,36 @@ func (s *senderForwarder) SendPhotoBytes(ctx context.Context, chatID int64, data
 	return uploader.SendPhotoBytes(ctx, chatID, data, filename, caption)
 }
 
+func (s *senderForwarder) BeginGuestImage(ctx context.Context, guestQueryID string) (string, error) {
+	sender, ok := s.inner.(interface {
+		BeginGuestImage(context.Context, string) (string, error)
+	})
+	if !ok {
+		return "", errors.New("telegram guest image delivery unavailable")
+	}
+	return sender.BeginGuestImage(ctx, guestQueryID)
+}
+
+func (s *senderForwarder) CompleteGuestImage(ctx context.Context, inlineMessageID string, cacheChatID int64, data []byte, filename, caption string) error {
+	sender, ok := s.inner.(interface {
+		CompleteGuestImage(context.Context, string, int64, []byte, string, string) error
+	})
+	if !ok {
+		return errors.New("telegram guest image delivery unavailable")
+	}
+	return sender.CompleteGuestImage(ctx, inlineMessageID, cacheChatID, data, filename, caption)
+}
+
+func (s *senderForwarder) FailGuestImage(ctx context.Context, inlineMessageID, text string) error {
+	sender, ok := s.inner.(interface {
+		FailGuestImage(context.Context, string, string) error
+	})
+	if !ok {
+		return errors.New("telegram guest image delivery unavailable")
+	}
+	return sender.FailGuestImage(ctx, inlineMessageID, text)
+}
+
 func (s *senderForwarder) SendVoiceBytes(ctx context.Context, chatID int64, data []byte, filename string, replyTo int) error {
 	uploader, ok := s.inner.(interface {
 		SendVoiceBytes(context.Context, int64, []byte, string, int) error

@@ -774,6 +774,28 @@ func TestGuestSystemPromptUsesGuestQueryIDForButtonTool(t *testing.T) {
 	require.Contains(t, reas.got.system, "do not use this with sendMessage")
 }
 
+func TestGuestSystemPromptRoutesAttachedImageToGuestImageTool(t *testing.T) {
+	store := &fakeStore{adminChatID: 7, recent: []Message{{Role: RoleUser, Content: "color this"}}}
+	reas := &fakeReasoner{reply: "reply"}
+	send := &fakeSender{}
+	h := NewHandler(Config{Store: store, Reasoner: reas, Sender: send})
+
+	require.NoError(t, h.OnMessage(context.Background(), Incoming{
+		ChatID:       -100,
+		UserID:       7,
+		ChatType:     ChatTypeSupergroup,
+		Text:         "color this",
+		BotMentioned: true,
+		IsGuest:      true,
+		GuestQueryID: "guest_q_image",
+		MediaFileID:  "telegram_photo_id",
+	}))
+
+	require.Contains(t, reas.got.system, "file_id: telegram_photo_id")
+	require.Contains(t, reas.got.system, "generate_image tool directly")
+	require.Contains(t, reas.got.system, "pass guest_query_id instead of chat_id")
+}
+
 func TestNonOwnerVoiceRateLimitRunsBeforePaidTranscription(t *testing.T) {
 	store := &fakeStore{adminChatID: 42, recent: []Message{{Role: RoleUser, Content: "voice"}}}
 	transcriber := &countingTranscriber{text: "hello"}

@@ -15,7 +15,13 @@ type triggerInfo struct {
 }
 
 func extractTrigger(msg *models.Message, botID int64, botUsername string) triggerInfo {
-	out := triggerInfo{cleanedText: msg.Text}
+	text := msg.Text
+	entities := msg.Entities
+	if text == "" && msg.Caption != "" {
+		text = msg.Caption
+		entities = msg.CaptionEntities
+	}
+	out := triggerInfo{cleanedText: text}
 
 	if msg.ReplyToMessage != nil && msg.ReplyToMessage.From != nil &&
 		msg.ReplyToMessage.From.ID == botID {
@@ -27,10 +33,10 @@ func extractTrigger(msg *models.Message, botID int64, botUsername string) trigge
 	}
 	botTag := "@" + botUsername
 
-	text16 := utf16.Encode([]rune(msg.Text))
+	text16 := utf16.Encode([]rune(text))
 	var strips []stripRange
 
-	for _, e := range msg.Entities {
+	for _, e := range entities {
 		if e.Offset < 0 || e.Length <= 0 || e.Offset+e.Length > len(text16) {
 			continue
 		}

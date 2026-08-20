@@ -132,6 +132,45 @@ func (a *Adapter) SendPhotoBytes(ctx context.Context, chatID int64, data []byte,
 	return err
 }
 
+func (a *Adapter) BeginGuestImage(ctx context.Context, guestQueryID string) (string, error) {
+	return a.poller.answerGuestQuery(ctx, guestQueryID, "Generating image…", "", nil)
+}
+
+// CompleteGuestImage uses Telegram itself as the short-lived media cache: the
+// bot silently uploads the bytes to the caller's DM, uses the resulting file_id
+// to replace the guest placeholder, then removes the cache message. Inline/guest
+// messages cannot accept a fresh multipart upload directly.
+func (a *Adapter) CompleteGuestImage(ctx context.Context, inlineMessageID string, cacheChatID int64, data []byte, filename, caption string) error {
+	sent, err := a.tg.SendPhoto(ctx, &tgb.SendPhotoParams{
+		ChatID:              cacheChatID,
+		Photo:               &models.InputFileUpload{Filename: filename, Data: bytes.NewReader(data)},
+		DisableNotification: true,
+	})
+	if err != nil {
+		return fmt.Errorf("cache photo in caller DM: %w", err)
+	}
+	fileID := largestPhotoFileID(sent)
+	if fileID == "" {
+		return fmt.Errorf("cache photo in caller DM: Telegram returned no photo file_id")
+	}
+	media := map[string]any{"type": "photo", "media": fileID}
+	if caption != "" {
+		media["caption"] = caption
+	}
+	_, editErr := a.callAPI(ctx, "editMessageMedia", map[string]any{
+		"inline_message_id": inlineMessageID,
+		"media":             media,
+	})
+	if _, deleteErr := a.tg.DeleteMessage(ctx, &tgb.DeleteMessageParams{ChatID: cacheChatID, MessageID: sent.ID}); deleteErr != nil {
+		a.logger.Warn("telegram: guest image cache cleanup failed", "chat", cacheChatID, "message", sent.ID, "err", deleteErr)
+	}
+	return editErr
+}
+
+func (a *Adapter) FailGuestImage(ctx context.Context, inlineMessageID, text string) error {
+	return a.EditInlineMessageText(ctx, inlineMessageID, text)
+}
+
 func (a *Adapter) SendVoiceBytes(ctx context.Context, chatID int64, data []byte, filename string, replyTo int) error {
 	params := &tgb.SendVoiceParams{
 		ChatID: chatID,

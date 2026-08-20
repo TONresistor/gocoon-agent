@@ -178,6 +178,7 @@ func (h *Handler) authorize(in Incoming, isOwner bool) bool {
 func withIncomingToolDestination(ctx context.Context, in Incoming) context.Context {
 	return toolcontext.WithTelegramDestination(ctx, toolcontext.TelegramDestination{
 		ChatID:       in.ChatID,
+		UserID:       in.UserID,
 		GuestQueryID: in.GuestQueryID,
 		IsGuest:      in.IsGuest,
 		Bound:        true,
@@ -217,7 +218,8 @@ func (h *Handler) systemPromptFor(ctx context.Context, in Incoming) string {
 	if in.MediaFileID != "" {
 		sys += "\n\n## Attached image\n" +
 			"The user attached an image (file_id: " + in.MediaFileID + "). " +
-			"To keep it, call save_media with this file_id and a short filename; it is stored in your workspace under media/ and can be reused later (e.g. as a memecoin logo)."
+			"If the user asks to edit, transform, restyle, or color this image, call an enabled generate_image tool directly with this file_id as from_image; do not ask them to resend it or provide its file_id. " +
+			"To keep it for later, call save_media with this file_id and a short filename; it is stored in your workspace under media/."
 	}
 	if in.IsGuest {
 		sys += fmt.Sprintf("\n\n## Current conversation\n"+
@@ -225,7 +227,7 @@ func (h *Handler) systemPromptFor(ctx context.Context, in Incoming) string {
 			"- user_id: %d (the caller you are talking to)\n"+
 			"- chat_type: %s\n"+
 			"- guest_query_id: %s\n"+
-			"- mode: guest (reply by final text normally; only call telegram_send_message with guest_query_id when you need inline buttons)"+
+			"- mode: guest (reply by final text normally; pass guest_query_id instead of chat_id to generate_image tools; only call telegram_send_message with guest_query_id when you need inline buttons)"+
 			replyContractAddendum,
 			in.ChatID, in.UserID, in.ChatType, in.GuestQueryID)
 		return sys
@@ -251,6 +253,7 @@ const groundingAddendum = "\n\n## Grounding\n" +
 
 const replyContractAddendum = "\n\n## Reply contract\n" +
 	"- If you call telegram_send_message targeting the chat_id (or guest_query_id) above, that IS your reply for this turn. End the turn with empty content — do NOT add a final assistant text confirming you sent the message. The user already sees what was posted; a second message just repeats the same information.\n" +
+	"- If a generate_image tool returns `reply_complete: true`, the guest image (or its error) is already visible. End the turn with empty content because the guest query cannot be answered twice.\n" +
 	"- Clicks on buttons that have no `action` re-enter this loop as a fresh user turn marked `[clicked: <data>]`. Use actionless buttons only when you actually want to react to which option was chosen. If the user is just probing the UI, keep the next reply to one short line, or end with empty content if the in-place edit already conveys the answer."
 
 func (h *Handler) keepTyping(parent context.Context, chatID int64) context.CancelFunc {

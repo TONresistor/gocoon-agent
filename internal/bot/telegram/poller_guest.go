@@ -35,8 +35,22 @@ func (p *Poller) dispatchGuest(ctx context.Context, raw json.RawMessage) {
 		p.logger.Warn("poller: guest_message has no From", "query_id", gm.GuestQueryID)
 		return
 	}
-	tr := extractTrigger(&gm.Message, p.botID, p.botUsername)
-	in := bot.Incoming{
+	in := guestIncoming(&gm, p.botID, p.botUsername)
+	p.logger.Info("poller: guest query received",
+		"query_id", gm.GuestQueryID,
+		"from", gm.From.ID,
+		"chat", gm.Chat.ID,
+		"chat_type", gm.Chat.Type,
+		"text", in.Text)
+	if err := p.handler.OnMessage(ctx, in); err != nil {
+		p.logger.Error("poller: guest handler error",
+			"err", err, "query_id", gm.GuestQueryID)
+	}
+}
+
+func guestIncoming(gm *guestMessage, botID int64, botUsername string) bot.Incoming {
+	tr := extractTrigger(&gm.Message, botID, botUsername)
+	return bot.Incoming{
 		ChatID:          gm.Chat.ID,
 		UserID:          gm.From.ID,
 		ChatType:        bot.ChatType(string(gm.Chat.Type)),
@@ -46,16 +60,7 @@ func (p *Poller) dispatchGuest(ctx context.Context, raw json.RawMessage) {
 		RepliedToBotMsg: tr.repliedToBotMsg,
 		IsGuest:         true,
 		GuestQueryID:    gm.GuestQueryID,
-	}
-	p.logger.Info("poller: guest query received",
-		"query_id", gm.GuestQueryID,
-		"from", gm.From.ID,
-		"chat", gm.Chat.ID,
-		"chat_type", gm.Chat.Type,
-		"text", gm.Text)
-	if err := p.handler.OnMessage(ctx, in); err != nil {
-		p.logger.Error("poller: guest handler error",
-			"err", err, "query_id", gm.GuestQueryID)
+		MediaFileID:     largestPhotoFileID(&gm.Message),
 	}
 }
 

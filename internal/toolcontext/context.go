@@ -20,6 +20,7 @@ type callContext struct {
 
 type TelegramDestination struct {
 	ChatID       int64
+	UserID       int64
 	GuestQueryID string
 	IsGuest      bool
 	Bound        bool
